@@ -23,7 +23,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <AssemblyMetadata Include="DragonatorApi" Value="1" />
+    <AssemblyMetadata Include="DragonatorApi" Value="3" />
   </ItemGroup>
 
   <ItemGroup>

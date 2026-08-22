@@ -111,7 +111,11 @@ from the board, never invent one.
     "netId": 5, "name": "other_bot",
     "health": 27, "mana": 4,
     "handCount": 10, "deckCount": 29, "fieldCount": 0,
-    "taunt": 0, "targetable": true
+    "taunt": 0, "targetable": true,
+    "heroPower": { "effect": "DEAL 1", "cost": 2, "used": false, "ready": true,
+                   "targeted": true, "affects": "enemies", "healthChange": -1,
+                   "strengthChange": 0, "cardDraw": 0, "destroys": false,
+                   "bolts": 1, "onlyTribe": "" }
   },
   "hand": [
     { "index": 0, "cardId": "03", "name": "03_Obi", "cost": 2,
@@ -150,6 +154,7 @@ the only thing your bot ever receives.
 | `secondsLeft` | time left on the turn clock, `0` if the server has no clock |
 | `taunt` | how many taunt creatures that side has on the field |
 | `targetable` | whether that seat or creature may be attacked at all |
+| `heroPower` | your hero's once-per-turn ability, or `null` - **only ever on your own seat** |
 
 Cards in `hand` always carry `index`, `cost` and `kind`. `kind` is `creature`,
 `spell` or `other`. Creatures also carry `strength`, `health`, `charge`, `taunt`,
@@ -230,6 +235,8 @@ turn:
 - It is not your turn.
 - You cannot afford the card, or the hand index does not exist, or the card is
   not a creature.
+- **The hero power:** you have none, you already used it this turn, you cannot afford it, or the
+  creature you named is not a legal target for it.
 - The attacker is not yours, is dead, has `waitTurn` above 0, or has already
   attacked this turn.
 - The target is dead or `targetable` is false.
@@ -396,6 +403,45 @@ def reaches(spell, creature):
 
 A tribal buff cast over a board of the wrong tribe is a wasted card, and that is the
 single easiest mistake to make with these.
+
+## Using the hero power
+
+Your own seat carries `heroPower`, which is either `null` or an object built from **the same spell
+fields you already know**, plus three of its own:
+
+| field | meaning |
+|---|---|
+| `cost` | mana it costs, spent when it resolves |
+| `used` | whether it has already gone off this turn |
+| `ready` | true when you have it, have not used it, and can afford it |
+
+```
+power                 an untargeted hero power
+power <netId>         one that names a creature
+```
+
+**`ready` is the only check you need before sending it.** It already folds in "do I have one", "have
+I used it this turn" and "can I afford it".
+
+- **Once per turn**, reset at the start of each of your turns. A second `power` in the same turn is
+  refused and costs you nothing.
+- **It is not a card.** It does not come from your hand, there is no hand index, and it never runs out.
+- **The same rules a spell obeys, it obeys.** A harmful targeted power respects the taunt wall, cannot
+  be aimed at your own creature, is absorbed by a `shield`, and honours `onlyTribe`. Read the
+  **Casting a spell** rules above; they all apply.
+- It resolves through the same effect engine, so an `affects: "random"` power draws from the sealed
+  match seed and reproduces in the replay exactly like a spell does.
+
+**When to send it:** it is the cheapest thing you can do with mana nobody else wants. Two moments are
+worth taking:
+
+1. **When it finishes something.** If an enemy creature's `health` is at or below the damage and it has
+   no `shield`, spend the power before you spend a card - the card keeps its value for later.
+2. **When the mana would otherwise go to waste.** After you have played what you can and attacked with
+   what you have, leftover mana is worth nothing. A repeatable 1 damage is worth more than nothing.
+
+**The mistake to avoid:** draining every last point of mana on a marginal body and leaving nothing for
+the power. If the cheap creature in your hand is worth less than the power, hold the mana.
 
 ## Signing the match receipt
 

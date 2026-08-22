@@ -128,6 +128,10 @@ def decide(board):
     if swing:
         return swing
 
+    finish = choose_power(board, True)
+    if finish:
+        return finish
+
     spell = choose_spell(board)
     if spell:
         return spell
@@ -140,7 +144,59 @@ def decide(board):
     if attack:
         return attack
 
+    power = choose_power(board, False)
+    if power:
+        return power
+
     return "end"
+
+
+def choose_power(board, kills_only):
+    power = board.get("you", {}).get("heroPower")
+    if not power or not power.get("ready"):
+        return None
+
+    if not power.get("targeted"):
+        if kills_only:
+            return None
+        if power.get("cardDraw", 0) > 0 or power.get("healthChange", 0) != 0:
+            return "power"
+        return None
+
+    hit = -power.get("healthChange", 0)
+    if hit <= 0:
+        return None
+
+    best = None
+    score = 0
+
+    for enemy in board.get("enemyField", []):
+        if not enemy.get("targetable") or enemy.get("shield"):
+            continue
+        if walled(board) and not enemy.get("taunt"):
+            continue
+        if not reaches(power, enemy):
+            continue
+
+        health = enemy.get("health", 0)
+        if health <= 0:
+            continue
+
+        kills = health <= hit
+        if kills_only and not kills:
+            continue
+
+        if kills:
+            worth = 20 + body(enemy)
+        else:
+            worth = max(1, hit * 2 - health // 2)
+
+        if worth <= score:
+            continue
+
+        score, best = worth, "power %d" % enemy["netId"]
+
+    return best
 
 
 def choose_spell(board):
@@ -364,7 +420,7 @@ def ready(board):
 
 
 def walled(board):
-    return board.get("opponent", {}).get("taunt", 0) > 0
+    return (board.get("opponent") or {}).get("taunt", 0) > 0
 
 
 def guards(board):

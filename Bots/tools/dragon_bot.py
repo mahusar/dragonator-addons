@@ -121,6 +121,14 @@ def read(stream):
 
 
 def decide(board):
+    phase = board.get("phase", "move")
+
+    if phase == "deck":
+        return choose_deck(board)
+
+    if phase != "move":
+        return ""
+
     if not board.get("yourTurn"):
         return "end"
 
@@ -149,6 +157,95 @@ def decide(board):
         return power
 
     return "end"
+
+
+CURVE = {1: 6, 2: 8, 3: 8, 4: 8, 5: 6, 6: 4, 7: 2, 8: 1, 9: 1}
+
+
+def choose_deck(request):
+    size = request.get("size", 40)
+    most = request.get("maxCopies", 2)
+    pool = request.get("pool", [])
+
+    if not pool:
+        return ""
+
+    ranked = sorted(pool, key=lambda card: (-deck_worth(card), card.get("cost", 0)))
+
+    counts = {}
+    room = dict(CURVE)
+    total = 0
+
+    for card in ranked:
+        if total >= size:
+            break
+
+        cid = card.get("cardId")
+        cost = card.get("cost", 0)
+
+        if not cid or room.get(cost, 0) <= 0:
+            continue
+
+        take = min(most, room[cost], size - total)
+
+        if take <= 0:
+            continue
+
+        counts[cid] = take
+        room[cost] -= take
+        total += take
+
+    for card in ranked:
+        if total >= size:
+            break
+
+        cid = card.get("cardId")
+
+        if not cid or counts.get(cid, 0) >= most:
+            continue
+
+        counts[cid] = counts.get(cid, 0) + 1
+        total += 1
+
+    if total < size:
+        print("only %d of %d cards could be picked from a pool of %d" % (total, size, len(pool)))
+        return ""
+
+    wire = ",".join("%s:%d" % (cid, counts[cid]) for cid in sorted(counts))
+    print("bringing a deck of %d cards, %d distinct" % (total, len(counts)))
+
+    return wire
+
+
+def deck_worth(card):
+    cost = card.get("cost", 0)
+
+    if card.get("kind") == "creature":
+        worth = card.get("strength", 0) + card.get("health", 0)
+
+        if card.get("charge"):
+            worth += 3
+        if card.get("shield"):
+            worth += 3
+        if card.get("taunt"):
+            worth += 2
+        if card.get("lifesteal"):
+            worth += 2
+        if card.get("battlecry"):
+            worth += 3
+
+        worth += card.get("deathrattleDamage", 0)
+    else:
+        worth = 6
+
+        if card.get("destroys"):
+            worth += 6
+
+        worth += abs(card.get("healthChange", 0)) * max(1, card.get("bolts", 1))
+        worth += card.get("cardDraw", 0) * 3
+        worth += abs(card.get("strengthChange", 0)) * 2
+
+    return worth - cost * 2
 
 
 def choose_power(board, kills_only):

@@ -72,12 +72,79 @@ srv -> SEATED|<1 or 2>
 
 From then on:
 
-1. The server sends **one line** of JSON describing the board.
-2. You send back **one line** naming a single move.
-3. Repeat until your turn ends.
+1. The server asks once for a **decklist**.
+2. The server sends **one line** of JSON describing the board.
+3. You send back **one line** naming a single move.
+4. Repeat until your turn ends.
 
 One move per exchange, never a whole turn at once. The server applies your
 move, then sends the board again. Your bot asks, it does not act.
+
+### Every line the server sends you is one of two documents
+
+Both arrive as one line of JSON. Tell them apart by `phase`:
+
+| `phase` | what it is | what you answer |
+|---|---|---|
+| `deck` | the card pool, sent once before the first board | a decklist |
+| `move` | the board | one move |
+
+A document with any other `phase` is one your build does not know. Answer it
+with an empty line and wait for the next one; the server will fall back to
+whatever default it has.
+
+### Bringing your own deck
+
+Right after `SEATED`, and **before the first board**, the server offers you the
+pool and asks for a decklist:
+
+```json
+{
+  "protocol": 1,
+  "phase": "deck",
+  "size": 40,
+  "maxCopies": 2,
+  "pool": [
+    { "cardId": "01", "name": "01_Henrieta", "cost": 1,
+      "kind": "creature", "strength": 3, "health": 2,
+      "charge": true, "taunt": false, "lifesteal": false, "shield": false,
+      "deathrattle": false, "deathrattleDamage": 0,
+      "tribe": "beast", "battlecry": null },
+    { "cardId": "21", "name": "21_Scorch", "cost": 1,
+      "kind": "spell", "effect": "DEAL 2", "targeted": true,
+      "affects": "enemies", "healthChange": -2, "strengthChange": 0,
+      "cardDraw": 0, "destroys": false, "bolts": 1, "onlyTribe": "" }
+  ]
+}
+```
+
+Every card in the pool is described with the **same fields a card in your hand
+carries**, so one reader serves both. `size` and `maxCopies` are the only rules,
+and they are sent rather than fixed - do not hard-code 40 or 2.
+
+You answer with one line, `cardId:count` separated by commas:
+
+```
+01:2,03:1,21:2,33:2,...
+```
+
+- Exactly `size` cards in total.
+- At most `maxCopies` of any one card.
+- Every `cardId` must be one the pool just listed.
+
+Order does not matter; the server sorts it before it does anything with it.
+
+**What happens if you get it wrong.** Anything the server will not accept - a
+short list, too many copies, an id that is not in the pool, an empty line, or no
+answer at all within five seconds - is not an error. Your seat simply plays the
+server's default deck and the match goes ahead. So a bot written before this
+existed keeps working untouched.
+
+**Your list is committed before a single card is dealt.** The server hashes it
+with a secret nonce and publishes the hash before the shuffle settles, then
+reveals the list when the match ends. Both go into the replay and the hash goes
+into the receipt you sign. That is what makes *which deck won* something a third
+party can check, so treat the answer as a claim you are making on the record.
 
 ### The three moves
 
@@ -98,6 +165,7 @@ from the board, never invent one.
 ```json
 {
   "protocol": 1,
+  "phase": "move",
   "turn": 6,
   "yourTurn": true,
   "secondsLeft": 42.5,
@@ -112,7 +180,7 @@ from the board, never invent one.
     "health": 27, "mana": 4,
     "handCount": 10, "deckCount": 29, "fieldCount": 0,
     "taunt": 0, "targetable": true,
-    "heroPower": { "effect": "DEAL 1", "cost": 2, "used": false, "ready": true,
+    "heroPower": { "effect": "DEAL 1", "cost": 1, "used": false, "ready": true,
                    "targeted": true, "affects": "enemies", "healthChange": -1,
                    "strengthChange": 0, "cardDraw": 0, "destroys": false,
                    "bolts": 1, "onlyTribe": "" }
